@@ -28,18 +28,7 @@ public class SistemaCompras {
 
     // fecha a rodada: cota, compra e divide
     public ResultadoRodada fecharRodada() {
-        // junta todas as listas
-        Map<String, Integer> lote = new TreeMap<>();
-        for (String c : listas.keySet()) {
-            Map<String, Integer> l = listas.get(c);
-            for (String sku : l.keySet()) {
-                if (lote.containsKey(sku)) {
-                    lote.put(sku, lote.get(sku) + l.get(sku));
-                } else {
-                    lote.put(sku, l.get(sku));
-                }
-            }
-        }
+        Map<String, Integer> lote = agruparLote();
         // pede cotacao pra todo mundo
         Mercado vencedor = null;
         double melhorTotal = 999999999;
@@ -111,5 +100,15 @@ public class SistemaCompras {
         listas.clear();
         return new ResultadoRodada(vencedor.nome(), protocolo,
                 BigDecimal.valueOf(Math.round(totalLote * 100) / 100.0), pedidos);
+    }
+
+    private Map<String, Integer> agruparLote() {
+        Map<String, Integer> lote = new TreeMap<>();
+        for (Map<String, Integer> lista : listas.values()) {
+            for (Map.Entry<String, Integer> item : lista.entrySet()) {
+                lote.merge(item.getKey(), item.getValue(), Integer::sum);
+            }
+        }
+        return lote;
     }
 }
