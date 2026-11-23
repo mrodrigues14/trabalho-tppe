@@ -8,6 +8,8 @@ import java.util.*;
  * (código legado: funciona "na maioria dos casos")
  */
 public class SistemaCompras {
+    private static final int CENTAVOS_POR_REAL = 100;
+
     private final List<Mercado> mercados;
     private final PedidoRepositorio repo;
     private final Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
@@ -31,7 +33,7 @@ public class SistemaCompras {
         Map<String, Integer> lote = agruparLote();
         // pede cotacao pra todo mundo
         Mercado vencedor = null;
-        double melhorTotal = 999999999;
+        double melhorTotal = Double.MAX_VALUE;
         Map<String, BigDecimal> melhorPrecos = null;
         for (Mercado m : mercados) {
             double total = 0;
@@ -84,22 +86,22 @@ public class SistemaCompras {
             Map<String, BigDecimal> valores = new HashMap<>();
             for (String sku : l.keySet()) {
                 double v = melhorPrecos.get(sku).doubleValue() * l.get(sku);
-                v = Math.round(v * 100) / 100.0;
+                v = arredondarCentavos(v);
                 valores.put(sku, BigDecimal.valueOf(v));
                 sub += v;
             }
             p.setValoresPorSku(valores);
             p.setSubtotal(BigDecimal.valueOf(sub));
             double f = freteLote.doubleValue() / listas.size();
-            p.setFrete(BigDecimal.valueOf(Math.round(f * 100) / 100.0));
-            p.setTotal(BigDecimal.valueOf(Math.round((sub + f) * 100) / 100.0));
+            p.setFrete(BigDecimal.valueOf(arredondarCentavos(f)));
+            p.setTotal(BigDecimal.valueOf(arredondarCentavos(sub + f)));
             totalLote += sub + f;
             pedidos.add(p);
             repo.salvar(p);
         }
         listas.clear();
         return new ResultadoRodada(vencedor.nome(), protocolo,
-                BigDecimal.valueOf(Math.round(totalLote * 100) / 100.0), pedidos);
+                BigDecimal.valueOf(arredondarCentavos(totalLote)), pedidos);
     }
 
     private Map<String, Integer> agruparLote() {
@@ -110,5 +112,9 @@ public class SistemaCompras {
             }
         }
         return lote;
+    }
+
+    private static double arredondarCentavos(double valor) {
+        return (double) Math.round(valor * CENTAVOS_POR_REAL) / CENTAVOS_POR_REAL;
     }
 }
