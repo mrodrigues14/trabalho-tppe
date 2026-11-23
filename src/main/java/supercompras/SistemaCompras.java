@@ -3,10 +3,6 @@ package supercompras;
 import java.math.BigDecimal;
 import java.util.*;
 
-/**
- * Compras coletivas de supermercado.
- * (código legado: funciona "na maioria dos casos")
- */
 public class SistemaCompras {
     private static final int CENTAVOS_POR_REAL = 100;
 
@@ -19,7 +15,6 @@ public class SistemaCompras {
         this.repo = repo;
     }
 
-    // recebe a lista de um comprador
     public void receberLista(String compradorId, Map<String, Integer> itens) {
         System.out.println("Recebendo lista de " + compradorId + " com itens " + itens);
         if (itens == null) {
@@ -28,10 +23,8 @@ public class SistemaCompras {
         listas.put(compradorId, itens);
     }
 
-    // fecha a rodada: cota, compra e divide
     public ResultadoRodada fecharRodada() {
         Map<String, Integer> lote = agruparLote();
-        // pede cotacao pra todo mundo
         Mercado vencedor = null;
         double melhorTotal = Double.MAX_VALUE;
         Map<String, BigDecimal> melhorPrecos = null;
@@ -48,7 +41,6 @@ public class SistemaCompras {
                         total += p.doubleValue() * lote.get(sku);
                     }
                 }
-                // frete a gente soma depois
             } catch (Throwable t) {
                 System.out.println("erro no mercado " + m.nome());
                 continue;
@@ -59,7 +51,6 @@ public class SistemaCompras {
                 melhorPrecos = precos;
             }
         }
-        // compra
         String protocolo = null;
         try {
             protocolo = vencedor.comprar(lote, melhorPrecos);
@@ -73,7 +64,6 @@ public class SistemaCompras {
         } catch (Exception e) {
         }
         double totalLote = 0;
-        // divide entre os compradores
         for (String c : listas.keySet()) {
             Map<String, Integer> l = listas.get(c);
             Pedido p = new Pedido();
