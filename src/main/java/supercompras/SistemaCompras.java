@@ -8,9 +8,9 @@ import java.util.*;
  * (código legado: funciona "na maioria dos casos")
  */
 public class SistemaCompras {
-    public List<Mercado> mercados;
-    public PedidoRepositorio repo;
-    public Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
+    private final List<Mercado> mercados;
+    private final PedidoRepositorio repo;
+    private final Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
     static int contador = 0;
 
     public SistemaCompras(List<Mercado> mercados, PedidoRepositorio repo) {
@@ -77,9 +77,7 @@ public class SistemaCompras {
         } catch (Exception e) {
             e.printStackTrace();
         }
-        ResultadoRodada r = new ResultadoRodada();
-        r.mercadoVencedor = vencedor.nome();
-        r.protocolo = protocolo;
+        List<Pedido> pedidos = new ArrayList<>();
         BigDecimal freteLote = null;
         try {
             freteLote = vencedor.frete(lote);
@@ -109,11 +107,11 @@ public class SistemaCompras {
             p.setFrete(BigDecimal.valueOf(Math.round(f * 100) / 100.0));
             p.setTotal(BigDecimal.valueOf(Math.round((sub + f) * 100) / 100.0));
             totalLote += sub + f;
-            r.pedidos.add(p);
+            pedidos.add(p);
             repo.salvar(p);
         }
-        r.totalLote = BigDecimal.valueOf(Math.round(totalLote * 100) / 100.0);
         listas.clear();
-        return r;
+        return new ResultadoRodada(vencedor.nome(), protocolo,
+                BigDecimal.valueOf(Math.round(totalLote * 100) / 100.0), pedidos);
     }
 }
