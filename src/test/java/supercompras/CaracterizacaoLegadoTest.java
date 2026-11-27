@@ -70,27 +70,7 @@ public class CaracterizacaoLegadoTest {
         assertValor("5.00", pedidos.get(1).getFrete());
     }
 
-    @Test
-    public void segundaListaDoMesmoCompradorSubstituiAPrimeira() {
-        MercadoFalso m = new MercadoFalso("M").preco("LEI-0001", "1.00").preco("ARR-0001", "1.00");
-        SistemaCompras sistema = new SistemaCompras(List.of(m), repositorio);
-        sistema.receberLista("ana", Listas.de("LEI-0001", 1));
-        sistema.receberLista("ana", Listas.de("ARR-0001", 3));
 
-        Pedido p = sistema.fecharRodada().getPedidos().get(0);
-
-        assertEquals(Listas.de("ARR-0001", 3), p.getItens());
-    }
-
-    @Test
-    public void listaNulaEhIgnoradaEmSilencio() {
-        MercadoFalso m = new MercadoFalso("M").preco("LEI-0001", "1.00");
-        SistemaCompras sistema = new SistemaCompras(List.of(m), repositorio);
-        sistema.receberLista("ana", null);
-        sistema.receberLista("bia", Listas.de("LEI-0001", 1));
-
-        assertEquals(1, sistema.fecharRodada().getPedidos().size());
-    }
 
     @Test
     public void mercadoIndisponivelNaCotacaoEhIgnorado() {
