@@ -15,15 +15,16 @@ public class SistemaCompras {
         this.repo = repo;
     }
 
-    public void receberLista(String compradorId, Map<String, Integer> itens) {
-        ValidadorEntrada.validarComprador(compradorId);
-        if (itens == null) {
-            return;
+    public synchronized void receberLista(String compradorId, Map<String, Integer> itens) {
+        String comprador = ValidadorEntrada.validarComprador(compradorId);
+        Map<String, Integer> copia = ValidadorEntrada.validarItens(itens);
+        if (listas.containsKey(comprador)) {
+            throw ValidadorEntrada.rejeitar("comprador já enviou uma lista nesta rodada");
         }
-        listas.put(compradorId, itens);
+        listas.put(comprador, copia);
     }
 
-    public ResultadoRodada fecharRodada() {
+    public synchronized ResultadoRodada fecharRodada() {
         Map<String, Integer> lote = agruparLote();
         Mercado vencedor = null;
         double melhorTotal = Double.MAX_VALUE;
