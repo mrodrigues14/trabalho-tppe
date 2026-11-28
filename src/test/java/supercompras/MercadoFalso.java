@@ -6,7 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-final class MercadoFalso implements Mercado {
+class MercadoFalso implements Mercado {
 
     interface Resposta<T> {
         T executar(Map<String, Integer> itens) throws MercadoIndisponivelException;
