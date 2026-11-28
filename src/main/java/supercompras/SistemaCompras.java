@@ -99,10 +99,10 @@ public class SistemaCompras {
         Map<String, Integer> lote = new TreeMap<>();
         for (Map<String, Integer> lista : listas.values()) {
             for (Map.Entry<String, Integer> item : lista.entrySet()) {
-                lote.merge(item.getKey(), item.getValue(), Integer::sum);
+                lote.merge(item.getKey(), item.getValue(), Math::addExact);
             }
         }
-        return lote;
+        return Collections.unmodifiableMap(lote);
     }
 
     private static double arredondarCentavos(double valor) {
