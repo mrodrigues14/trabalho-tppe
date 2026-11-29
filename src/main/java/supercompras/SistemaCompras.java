@@ -26,51 +26,34 @@ public class SistemaCompras {
 
     public synchronized ResultadoRodada fecharRodada() {
         Map<String, Integer> lote = agruparLote();
-        Mercado vencedor = null;
+        Cotacao vencedora = null;
         double melhorTotal = Double.MAX_VALUE;
-        Map<String, BigDecimal> melhorPrecos = null;
-        for (Mercado m : mercados) {
+        for (Cotacao cotacao : Cotador.cotar(mercados, lote)) {
             double total = 0;
-            Map<String, BigDecimal> precos = null;
-            try {
-                precos = m.cotarPrecosUnitarios(lote);
-                for (String sku : lote.keySet()) {
-                    BigDecimal p = precos.get(sku);
-                    if (p == null) {
-                        total += 0;
-                    } else {
-                        total += p.doubleValue() * lote.get(sku);
-                    }
-                }
-            } catch (Throwable t) {
-                System.out.println("erro no mercado " + m.nome());
-                continue;
+            for (String sku : lote.keySet()) {
+                total += cotacao.precos().get(sku).doubleValue() * lote.get(sku);
             }
             if (total < melhorTotal) {
                 melhorTotal = total;
-                vencedor = m;
-                melhorPrecos = precos;
+                vencedora = cotacao;
             }
         }
+        Map<String, BigDecimal> melhorPrecos = vencedora.precos();
         String protocolo = null;
         try {
-            protocolo = vencedor.comprar(lote, melhorPrecos);
+            protocolo = vencedora.mercado().comprar(lote, melhorPrecos);
         } catch (Exception e) {
             e.printStackTrace();
         }
         List<Pedido> pedidos = new ArrayList<>();
-        BigDecimal freteLote = null;
-        try {
-            freteLote = vencedor.frete(lote);
-        } catch (Exception e) {
-        }
+        BigDecimal freteLote = vencedora.frete();
         double totalLote = 0;
         for (String c : listas.keySet()) {
             Map<String, Integer> l = listas.get(c);
             Pedido p = new Pedido();
             p.setId(protocolo + "-" + c);
             p.setCompradorId(c);
-            p.setMercado(vencedor.nome());
+            p.setMercado(vencedora.nome());
             p.setProtocolo(protocolo);
             p.setItens(l);
             double sub = 0;
@@ -91,7 +74,7 @@ public class SistemaCompras {
             repo.salvar(p);
         }
         listas.clear();
-        return new ResultadoRodada(vencedor.nome(), protocolo,
+        return new ResultadoRodada(vencedora.nome(), protocolo,
                 BigDecimal.valueOf(arredondarCentavos(totalLote)), pedidos);
     }
 
