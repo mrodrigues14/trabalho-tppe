@@ -42,7 +42,7 @@ final class Cotador {
             if (frete == null || frete.signum() < 0) {
                 return desqualificar(nome, "frete nulo ou negativo", null);
             }
-            return Optional.of(new Cotacao(mercado, nome, precos.get(), frete));
+            return Optional.of(new Cotacao(mercado, nome, precos.get(), frete, lote));
         } catch (MercadoIndisponivelException | RuntimeException e) {
             return desqualificar(nome, "falha na cotação", e);
         }

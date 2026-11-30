@@ -27,14 +27,8 @@ public class SistemaCompras {
     public synchronized ResultadoRodada fecharRodada() {
         Map<String, Integer> lote = agruparLote();
         Cotacao vencedora = null;
-        double melhorTotal = Double.MAX_VALUE;
         for (Cotacao cotacao : Cotador.cotar(mercados, lote)) {
-            double total = 0;
-            for (String sku : lote.keySet()) {
-                total += cotacao.precos().get(sku).doubleValue() * lote.get(sku);
-            }
-            if (total < melhorTotal) {
-                melhorTotal = total;
+            if (vencedora == null || cotacao.total().compareTo(vencedora.total()) < 0) {
                 vencedora = cotacao;
             }
         }
@@ -74,8 +68,7 @@ public class SistemaCompras {
             repo.salvar(p);
         }
         listas.clear();
-        return new ResultadoRodada(vencedora.nome(), protocolo,
-                BigDecimal.valueOf(arredondarCentavos(totalLote)), pedidos);
+        return new ResultadoRodada(vencedora.nome(), protocolo, vencedora.total(), pedidos);
     }
 
     private Map<String, Integer> agruparLote() {
