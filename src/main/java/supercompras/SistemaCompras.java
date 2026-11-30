@@ -26,12 +26,7 @@ public class SistemaCompras {
 
     public synchronized ResultadoRodada fecharRodada() {
         Map<String, Integer> lote = agruparLote();
-        Cotacao vencedora = null;
-        for (Cotacao cotacao : Cotador.cotar(mercados, lote)) {
-            if (vencedora == null || cotacao.total().compareTo(vencedora.total()) < 0) {
-                vencedora = cotacao;
-            }
-        }
+        Cotacao vencedora = Cotador.cotar(mercados, lote).get(0);
         Map<String, BigDecimal> melhorPrecos = vencedora.precos();
         String protocolo = null;
         try {

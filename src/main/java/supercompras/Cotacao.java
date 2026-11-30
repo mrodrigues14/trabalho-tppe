@@ -2,10 +2,14 @@ package supercompras;
 
 import java.math.BigDecimal;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Map;
 import java.util.TreeMap;
 
 final class Cotacao {
+
+    static final Comparator<Cotacao> MAIS_BARATA_PRIMEIRO =
+            Comparator.comparing(Cotacao::total).thenComparing(Cotacao::nome);
 
     private final Mercado mercado;
     private final String nome;

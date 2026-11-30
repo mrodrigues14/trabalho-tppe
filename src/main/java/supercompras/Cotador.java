@@ -20,6 +20,7 @@ final class Cotador {
         for (Mercado mercado : mercados) {
             cotar(mercado, lote).ifPresent(validas::add);
         }
+        validas.sort(Cotacao.MAIS_BARATA_PRIMEIRO);
         return validas;
     }
 
