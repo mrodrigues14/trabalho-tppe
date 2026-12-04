@@ -4,8 +4,6 @@ import java.math.BigDecimal;
 import java.util.*;
 
 public class SistemaCompras {
-    private static final int CENTAVOS_POR_REAL = 100;
-
     private final List<Mercado> mercados;
     private final PedidoRepositorio repo;
     private final Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
@@ -34,32 +32,8 @@ public class SistemaCompras {
         } catch (Exception e) {
             e.printStackTrace();
         }
-        List<Pedido> pedidos = new ArrayList<>();
-        BigDecimal freteLote = vencedora.frete();
-        double totalLote = 0;
-        for (String c : listas.keySet()) {
-            Map<String, Integer> l = listas.get(c);
-            Pedido p = new Pedido();
-            p.setId(protocolo + "-" + c);
-            p.setCompradorId(c);
-            p.setMercado(vencedora.nome());
-            p.setProtocolo(protocolo);
-            p.setItens(l);
-            double sub = 0;
-            Map<String, BigDecimal> valores = new HashMap<>();
-            for (String sku : l.keySet()) {
-                double v = melhorPrecos.get(sku).doubleValue() * l.get(sku);
-                v = arredondarCentavos(v);
-                valores.put(sku, BigDecimal.valueOf(v));
-                sub += v;
-            }
-            p.setValoresPorSku(valores);
-            p.setSubtotal(BigDecimal.valueOf(sub));
-            double f = freteLote.doubleValue() / listas.size();
-            p.setFrete(BigDecimal.valueOf(arredondarCentavos(f)));
-            p.setTotal(BigDecimal.valueOf(arredondarCentavos(sub + f)));
-            totalLote += sub + f;
-            pedidos.add(p);
+        List<Pedido> pedidos = Fracionamento.gerarPedidos(vencedora, protocolo, lote, new TreeMap<>(listas));
+        for (Pedido p : pedidos) {
             repo.salvar(p);
         }
         listas.clear();
@@ -74,9 +48,5 @@ public class SistemaCompras {
             }
         }
         return Collections.unmodifiableMap(lote);
-    }
-
-    private static double arredondarCentavos(double valor) {
-        return (double) Math.round(valor * CENTAVOS_POR_REAL) / CENTAVOS_POR_REAL;
     }
 }
