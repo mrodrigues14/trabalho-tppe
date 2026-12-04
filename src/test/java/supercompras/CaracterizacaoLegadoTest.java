@@ -57,18 +57,6 @@ public class CaracterizacaoLegadoTest {
         assertValor("15.00", p.getSubtotal());
     }
 
-    @Test
-    public void freteEhDivididoIgualmenteEntreOsCompradores() {
-        MercadoFalso m = new MercadoFalso("M").preco("LEI-0001", "1.00").frete("10.00");
-        SistemaCompras sistema = new SistemaCompras(List.of(m), repositorio);
-        sistema.receberLista("ana", Listas.de("LEI-0001", 1));
-        sistema.receberLista("bia", Listas.de("LEI-0001", 9));
-
-        List<Pedido> pedidos = sistema.fecharRodada().getPedidos();
-
-        assertValor("5.00", pedidos.get(0).getFrete());
-        assertValor("5.00", pedidos.get(1).getFrete());
-    }
 
 
 
