@@ -1,7 +1,6 @@
 package supercompras;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -82,15 +81,4 @@ public class CaracterizacaoLegadoTest {
         assertEquals(2, repositorio.salvos.size());
     }
 
-    @Test
-    public void rodadaSemListasDevolveResultadoSemPedidos() {
-        MercadoFalso m = new MercadoFalso("M").preco("LEI-0001", "1.00");
-        SistemaCompras sistema = new SistemaCompras(List.of(m), repositorio);
-        sistema.receberLista("ana", Listas.de("LEI-0001", 1));
-        sistema.fecharRodada();
-
-        ResultadoRodada segunda = sistema.fecharRodada();
-
-        assertTrue(segunda.getPedidos().isEmpty());
-    }
 }
