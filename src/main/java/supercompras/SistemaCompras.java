@@ -1,16 +1,24 @@
 package supercompras;
 
-import java.math.BigDecimal;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
 
 public class SistemaCompras {
+
     private final List<Mercado> mercados;
-    private final PedidoRepositorio repo;
+    private final PedidoRepositorio repositorio;
     private final Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
 
-    public SistemaCompras(List<Mercado> mercados, PedidoRepositorio repo) {
-        this.mercados = mercados;
-        this.repo = repo;
+    public SistemaCompras(List<Mercado> mercados, PedidoRepositorio repositorio) {
+        this.mercados = semRepeticao(Objects.requireNonNull(mercados, "lista de mercados é obrigatória"));
+        this.repositorio = Objects.requireNonNull(repositorio, "repositório é obrigatório");
     }
 
     public synchronized void receberLista(String compradorId, Map<String, Integer> itens) {
@@ -24,20 +32,18 @@ public class SistemaCompras {
 
     public synchronized ResultadoRodada fecharRodada() {
         Map<String, Integer> lote = agruparLote();
-        Cotacao vencedora = Cotador.cotar(mercados, lote).get(0);
-        Map<String, BigDecimal> melhorPrecos = vencedora.precos();
-        String protocolo = null;
-        try {
-            protocolo = vencedora.mercado().comprar(lote, melhorPrecos);
-        } catch (Exception e) {
-            e.printStackTrace();
+        List<Cotacao> cotacoes = Cotador.cotar(mercados, lote);
+        if (cotacoes.isEmpty()) {
+            throw new SemCotacaoValidaException("Nenhum mercado apresentou cotação válida");
         }
-        List<Pedido> pedidos = Fracionamento.gerarPedidos(vencedora, protocolo, lote, new TreeMap<>(listas));
-        for (Pedido p : pedidos) {
-            repo.salvar(p);
-        }
+        CompraConfirmada compra = ExecutorCompra.comprar(cotacoes, lote);
+        Map<String, Map<String, Integer>> consumidas = new TreeMap<>(listas);
         listas.clear();
-        return new ResultadoRodada(vencedora.nome(), protocolo, vencedora.total(), pedidos);
+        List<Pedido> pedidos = Fracionamento.gerarPedidos(compra.cotacao(), compra.protocolo(), lote, consumidas);
+        for (Pedido p : pedidos) {
+            repositorio.salvar(p);
+        }
+        return new ResultadoRodada(compra.cotacao().nome(), compra.protocolo(), compra.cotacao().total(), pedidos);
     }
 
     private Map<String, Integer> agruparLote() {
@@ -48,5 +54,16 @@ public class SistemaCompras {
             }
         }
         return Collections.unmodifiableMap(lote);
+    }
+
+    private static List<Mercado> semRepeticao(List<Mercado> mercados) {
+        Set<Mercado> vistos = Collections.newSetFromMap(new IdentityHashMap<>());
+        List<Mercado> unicos = new ArrayList<>();
+        for (Mercado m : List.copyOf(mercados)) {
+            if (vistos.add(m)) {
+                unicos.add(m);
+            }
+        }
+        return Collections.unmodifiableList(unicos);
     }
 }
