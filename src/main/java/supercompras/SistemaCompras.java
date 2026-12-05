@@ -31,6 +31,9 @@ public class SistemaCompras {
     }
 
     public synchronized ResultadoRodada fecharRodada() {
+        if (listas.isEmpty()) {
+            throw new IllegalStateException("Não há listas pendentes para fechar a rodada");
+        }
         Map<String, Integer> lote = agruparLote();
         List<Cotacao> cotacoes = Cotador.cotar(mercados, lote);
         if (cotacoes.isEmpty()) {
@@ -40,10 +43,30 @@ public class SistemaCompras {
         Map<String, Map<String, Integer>> consumidas = new TreeMap<>(listas);
         listas.clear();
         List<Pedido> pedidos = Fracionamento.gerarPedidos(compra.cotacao(), compra.protocolo(), lote, consumidas);
-        for (Pedido p : pedidos) {
-            repositorio.salvar(p);
-        }
+        salvarTodos(pedidos, compra);
         return new ResultadoRodada(compra.cotacao().nome(), compra.protocolo(), compra.cotacao().total(), pedidos);
+    }
+
+    private void salvarTodos(List<Pedido> pedidos, CompraConfirmada compra) {
+        List<RuntimeException> falhas = new ArrayList<>();
+        for (Pedido pedido : pedidos) {
+            try {
+                repositorio.salvar(pedido);
+            } catch (RuntimeException e) {
+                falhas.add(e);
+                LogSeguro.aviso("Falha ao salvar o pedido de " + pedido.getCompradorId() + ": "
+                        + e.getClass().getName());
+            }
+        }
+        if (!falhas.isEmpty()) {
+            PersistenciaException erro = new PersistenciaException("Compra confirmada com " + falhas.size()
+                    + " pedido(s) não salvo(s); reconciliar protocolo " + compra.protocolo() + " do mercado "
+                    + compra.cotacao().nome(), falhas.get(0));
+            for (RuntimeException outra : falhas.subList(1, falhas.size())) {
+                erro.addSuppressed(outra);
+            }
+            throw erro;
+        }
     }
 
     private Map<String, Integer> agruparLote() {
