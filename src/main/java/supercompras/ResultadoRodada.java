@@ -3,7 +3,7 @@ package supercompras;
 import java.math.BigDecimal;
 import java.util.List;
 
-public class ResultadoRodada {
+public final class ResultadoRodada {
     private final String mercadoVencedor;
     private final String protocolo;
     private final BigDecimal totalLote;
@@ -13,7 +13,7 @@ public class ResultadoRodada {
         this.mercadoVencedor = mercadoVencedor;
         this.protocolo = protocolo;
         this.totalLote = totalLote;
-        this.pedidos = pedidos;
+        this.pedidos = List.copyOf(pedidos);
     }
 
     public String getMercadoVencedor() { return mercadoVencedor; }

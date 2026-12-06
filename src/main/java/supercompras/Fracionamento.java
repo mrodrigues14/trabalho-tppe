@@ -41,18 +41,9 @@ final class Fracionamento {
             String comprador = lista.getKey();
             Map<String, BigDecimal> valoresPorSku = new TreeMap<>();
             valores.get(comprador).forEach((sku, centavos) -> valoresPorSku.put(sku, Dinheiro.deCentavos(centavos)));
-            BigDecimal subtotal = Dinheiro.deCentavos(subtotais.get(comprador));
-            BigDecimal frete = Dinheiro.deCentavos(fretes.get(comprador));
-            Pedido p = new Pedido();
-            p.setId(protocolo + "-" + comprador);
-            p.setCompradorId(comprador);
-            p.setMercado(vencedora.nome());
-            p.setProtocolo(protocolo);
-            p.setItens(lista.getValue());
-            p.setValoresPorSku(valoresPorSku);
-            p.setSubtotal(subtotal);
-            p.setFrete(frete);
-            p.setTotal(subtotal.add(frete));
+            Pedido p = Pedido.novo(protocolo, comprador, vencedora.nome(), lista.getValue(), valoresPorSku,
+                    Dinheiro.deCentavos(fretes.get(comprador)));
+            assert p.getSubtotal().equals(Dinheiro.deCentavos(subtotais.get(comprador)));
             somaTotais = somaTotais.add(p.getTotal());
             pedidos.add(p);
         }

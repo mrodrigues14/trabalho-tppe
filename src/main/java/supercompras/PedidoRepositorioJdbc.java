@@ -1,13 +1,17 @@
 package supercompras;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
 
 public class PedidoRepositorioJdbc implements PedidoRepositorio {
 
@@ -27,77 +31,134 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
     private static final String BUSCAR_ITENS = "SELECT sku, quantidade, valor FROM pedido_item WHERE pedido_id = ? "
             + "ORDER BY sku";
 
+    private interface OperacaoSql {
+        void executar() throws SQLException;
+    }
+
     private final Connection conexao;
 
     public PedidoRepositorioJdbc(Connection conexao) {
-        this.conexao = conexao;
-        try {
-            Statement s = conexao.createStatement();
+        this.conexao = Objects.requireNonNull(conexao, "conexão é obrigatória");
+        try (Statement s = conexao.createStatement()) {
             s.execute(CRIAR_PEDIDO);
             s.execute(CRIAR_ITEM);
         } catch (SQLException e) {
-            e.printStackTrace();
+            throw new PersistenciaException("Falha ao criar o esquema de pedidos", e);
         }
     }
 
-    public void salvar(Pedido p) {
-        try {
-            try (PreparedStatement ps = conexao.prepareStatement(INSERIR_PEDIDO)) {
-                ps.setString(1, p.getId());
-                ps.setString(2, p.getCompradorId());
-                ps.setString(3, p.getMercado());
-                ps.setString(4, p.getProtocolo());
-                ps.setBigDecimal(5, p.getSubtotal());
-                ps.setBigDecimal(6, p.getFrete());
-                ps.setBigDecimal(7, p.getTotal());
-                ps.executeUpdate();
-            }
-            try (PreparedStatement ps = conexao.prepareStatement(INSERIR_ITEM)) {
-                for (Map.Entry<String, Integer> e : p.getItens().entrySet()) {
-                    ps.setString(1, p.getId());
-                    ps.setString(2, e.getKey());
-                    ps.setInt(3, e.getValue());
-                    ps.setBigDecimal(4, p.getValoresPorSku().get(e.getKey()));
-                    ps.executeUpdate();
-                }
-            }
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
+    @Override
+    public void salvar(Pedido pedido) {
+        Objects.requireNonNull(pedido, "pedido é obrigatório");
+        emTransacao(() -> {
+            inserirPedido(pedido);
+            inserirItens(pedido);
+        }, "Falha ao salvar o pedido do protocolo " + pedido.getProtocolo());
     }
 
+    @Override
     public List<Pedido> buscarPorComprador(String compradorId) {
-        List<Pedido> r = new ArrayList<>();
         if (!Formatos.compradorValido(compradorId)) {
-            return r;
+            return List.of();
         }
+        List<Pedido> encontrados = new ArrayList<>();
         try (PreparedStatement ps = conexao.prepareStatement(BUSCAR_PEDIDOS)) {
             ps.setString(1, compradorId);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    Pedido p = new Pedido();
-                    p.setId(rs.getString("id"));
-                    p.setCompradorId(rs.getString("comprador_id"));
-                    p.setMercado(rs.getString("mercado"));
-                    p.setProtocolo(rs.getString("protocolo"));
-                    p.setSubtotal(rs.getBigDecimal("subtotal"));
-                    p.setFrete(rs.getBigDecimal("frete"));
-                    p.setTotal(rs.getBigDecimal("total"));
-                    try (PreparedStatement pi = conexao.prepareStatement(BUSCAR_ITENS)) {
-                        pi.setString(1, p.getId());
-                        try (ResultSet ri = pi.executeQuery()) {
-                            while (ri.next()) {
-                                p.getItens().put(ri.getString("sku"), ri.getInt("quantidade"));
-                                p.getValoresPorSku().put(ri.getString("sku"), ri.getBigDecimal("valor"));
-                            }
-                        }
-                    }
-                    r.add(p);
+                    encontrados.add(lerPedido(rs));
                 }
             }
         } catch (SQLException e) {
-            e.printStackTrace();
+            throw new PersistenciaException("Falha ao buscar pedidos", e);
         }
-        return r;
+        return Collections.unmodifiableList(encontrados);
+    }
+
+    private void emTransacao(OperacaoSql operacao, String contexto) {
+        boolean autoCommitOriginal;
+        try {
+            autoCommitOriginal = conexao.getAutoCommit();
+        } catch (SQLException e) {
+            throw new PersistenciaException(contexto, e);
+        }
+        Throwable falha = null;
+        try {
+            conexao.setAutoCommit(false);
+            operacao.executar();
+            conexao.commit();
+        } catch (SQLException | RuntimeException | Error e) {
+            falha = e;
+            desfazer(e);
+        }
+        try {
+            conexao.setAutoCommit(autoCommitOriginal);
+        } catch (SQLException e) {
+            if (falha == null) {
+                falha = e;
+            } else {
+                falha.addSuppressed(e);
+            }
+        }
+        if (falha instanceof SQLException) {
+            throw new PersistenciaException(contexto, falha);
+        }
+        if (falha instanceof RuntimeException) {
+            throw (RuntimeException) falha;
+        }
+        if (falha instanceof Error) {
+            throw (Error) falha;
+        }
+    }
+
+    private void desfazer(Throwable falha) {
+        try {
+            conexao.rollback();
+        } catch (SQLException e) {
+            falha.addSuppressed(e);
+        }
+    }
+
+    private void inserirPedido(Pedido pedido) throws SQLException {
+        try (PreparedStatement ps = conexao.prepareStatement(INSERIR_PEDIDO)) {
+            ps.setString(1, pedido.getId());
+            ps.setString(2, pedido.getCompradorId());
+            ps.setString(3, pedido.getMercado());
+            ps.setString(4, pedido.getProtocolo());
+            ps.setBigDecimal(5, pedido.getSubtotal());
+            ps.setBigDecimal(6, pedido.getFrete());
+            ps.setBigDecimal(7, pedido.getTotal());
+            ps.executeUpdate();
+        }
+    }
+
+    private void inserirItens(Pedido pedido) throws SQLException {
+        try (PreparedStatement ps = conexao.prepareStatement(INSERIR_ITEM)) {
+            for (Map.Entry<String, Integer> item : pedido.getItens().entrySet()) {
+                ps.setString(1, pedido.getId());
+                ps.setString(2, item.getKey());
+                ps.setInt(3, item.getValue());
+                ps.setBigDecimal(4, pedido.getValoresPorSku().get(item.getKey()));
+                ps.executeUpdate();
+            }
+        }
+    }
+
+    private Pedido lerPedido(ResultSet rs) throws SQLException {
+        String id = rs.getString("id");
+        Map<String, Integer> itens = new TreeMap<>();
+        Map<String, BigDecimal> valores = new TreeMap<>();
+        try (PreparedStatement ps = conexao.prepareStatement(BUSCAR_ITENS)) {
+            ps.setString(1, id);
+            try (ResultSet ri = ps.executeQuery()) {
+                while (ri.next()) {
+                    itens.put(ri.getString("sku"), ri.getInt("quantidade"));
+                    valores.put(ri.getString("sku"), Dinheiro.arredondar(ri.getBigDecimal("valor")));
+                }
+            }
+        }
+        return Pedido.restaurado(id, rs.getString("comprador_id"), rs.getString("mercado"), rs.getString("protocolo"),
+                itens, valores, Dinheiro.arredondar(rs.getBigDecimal("subtotal")),
+                Dinheiro.arredondar(rs.getBigDecimal("frete")), Dinheiro.arredondar(rs.getBigDecimal("total")));
     }
 }
