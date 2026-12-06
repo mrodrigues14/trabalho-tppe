@@ -42,7 +42,7 @@ public class SistemaCompras {
         CompraConfirmada compra = ExecutorCompra.comprar(cotacoes, lote);
         Map<String, Map<String, Integer>> consumidas = new TreeMap<>(listas);
         listas.clear();
-        List<Pedido> pedidos = Fracionamento.gerarPedidos(compra.cotacao(), compra.protocolo(), lote, consumidas);
+        List<Pedido> pedidos = Fracionamento.gerarPedidos(compra, lote, consumidas);
         salvarTodos(pedidos, compra);
         return new ResultadoRodada(compra.cotacao().nome(), compra.protocolo(), compra.cotacao().total(), pedidos);
     }
