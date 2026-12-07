@@ -5,26 +5,28 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 final class Fracionamento {
 
     private Fracionamento() {
     }
 
-    static List<Pedido> gerarPedidos(CompraConfirmada compra, Map<String, Integer> lote,
-            Map<String, Map<String, Integer>> listas) {
+    static List<Pedido> gerarPedidos(CompraConfirmada compra, Map<CompradorId, Map<Sku, Integer>> listas) {
         Cotacao vencedora = compra.cotacao();
-        Map<String, Map<String, BigInteger>> valores = ratearLinhas(vencedora, lote, listas);
-        Map<String, BigInteger> subtotais = somarPorComprador(valores);
-        Map<String, BigInteger> fretes = Rateio.repartir(Dinheiro.emCentavos(vencedora.frete()), subtotais);
+        Map<CompradorId, Map<Sku, BigInteger>> valores = ratearLinhas(vencedora, listas);
+        Map<CompradorId, BigInteger> subtotais = somarPorComprador(valores);
+        Map<CompradorId, BigInteger> fretes = Rateio.repartir(Dinheiro.emCentavos(vencedora.frete()), subtotais);
 
         List<Pedido> pedidos = new ArrayList<>();
         BigDecimal somaTotais = Dinheiro.deCentavos(BigInteger.ZERO);
-        for (Map.Entry<String, Map<String, Integer>> lista : listas.entrySet()) {
-            String comprador = lista.getKey();
-            Pedido pedido = Pedido.novo(compra.protocolo(), comprador, vencedora.nome(), lista.getValue(),
-                    emReais(valores.get(comprador)), Dinheiro.deCentavos(fretes.get(comprador)));
+        for (Map.Entry<CompradorId, Map<Sku, Integer>> lista : listas.entrySet()) {
+            CompradorId comprador = lista.getKey();
+            Pedido pedido = Pedido.novo(compra.protocolo(), comprador.valor(), vencedora.nome(),
+                    quantidadesPorTexto(lista.getValue()), emReais(valores.get(comprador)),
+                    Dinheiro.deCentavos(fretes.get(comprador)));
             somaTotais = somaTotais.add(pedido.getTotal());
             pedidos.add(pedido);
         }
@@ -32,22 +34,24 @@ final class Fracionamento {
         return pedidos;
     }
 
-    private static Map<String, Map<String, BigInteger>> ratearLinhas(Cotacao vencedora, Map<String, Integer> lote,
-            Map<String, Map<String, Integer>> listas) {
-        Map<String, Map<String, BigInteger>> valores = new TreeMap<>();
-        for (String comprador : listas.keySet()) {
-            valores.put(comprador, new TreeMap<>());
+    private static Map<CompradorId, Map<Sku, BigInteger>> ratearLinhas(Cotacao vencedora,
+            Map<CompradorId, Map<Sku, Integer>> listas) {
+        Map<CompradorId, Map<Sku, BigInteger>> valores = new TreeMap<>();
+        Set<Sku> skus = new TreeSet<>();
+        for (Map.Entry<CompradorId, Map<Sku, Integer>> lista : listas.entrySet()) {
+            valores.put(lista.getKey(), new TreeMap<>());
+            skus.addAll(lista.getValue().keySet());
         }
-        for (String sku : lote.keySet()) {
-            Rateio.repartir(Dinheiro.emCentavos(vencedora.linha(sku)), quantidadesDo(sku, listas))
+        for (Sku sku : skus) {
+            Rateio.repartir(Dinheiro.emCentavos(vencedora.linha(sku.valor())), quantidadesDo(sku, listas))
                     .forEach((comprador, centavos) -> valores.get(comprador).put(sku, centavos));
         }
         return valores;
     }
 
-    private static Map<String, BigInteger> quantidadesDo(String sku, Map<String, Map<String, Integer>> listas) {
-        Map<String, BigInteger> pesos = new TreeMap<>();
-        for (Map.Entry<String, Map<String, Integer>> lista : listas.entrySet()) {
+    private static Map<CompradorId, BigInteger> quantidadesDo(Sku sku, Map<CompradorId, Map<Sku, Integer>> listas) {
+        Map<CompradorId, BigInteger> pesos = new TreeMap<>();
+        for (Map.Entry<CompradorId, Map<Sku, Integer>> lista : listas.entrySet()) {
             Integer quantidade = lista.getValue().get(sku);
             if (quantidade != null) {
                 pesos.put(lista.getKey(), BigInteger.valueOf(quantidade));
@@ -56,17 +60,23 @@ final class Fracionamento {
         return pesos;
     }
 
-    private static Map<String, BigInteger> somarPorComprador(Map<String, Map<String, BigInteger>> valores) {
-        Map<String, BigInteger> subtotais = new TreeMap<>();
-        for (Map.Entry<String, Map<String, BigInteger>> v : valores.entrySet()) {
+    private static Map<CompradorId, BigInteger> somarPorComprador(Map<CompradorId, Map<Sku, BigInteger>> valores) {
+        Map<CompradorId, BigInteger> subtotais = new TreeMap<>();
+        for (Map.Entry<CompradorId, Map<Sku, BigInteger>> v : valores.entrySet()) {
             subtotais.put(v.getKey(), v.getValue().values().stream().reduce(BigInteger.ZERO, BigInteger::add));
         }
         return subtotais;
     }
 
-    private static Map<String, BigDecimal> emReais(Map<String, BigInteger> centavosPorSku) {
+    private static Map<String, Integer> quantidadesPorTexto(Map<Sku, Integer> itens) {
+        Map<String, Integer> porTexto = new TreeMap<>();
+        itens.forEach((sku, quantidade) -> porTexto.put(sku.valor(), quantidade));
+        return porTexto;
+    }
+
+    private static Map<String, BigDecimal> emReais(Map<Sku, BigInteger> centavosPorSku) {
         Map<String, BigDecimal> reais = new TreeMap<>();
-        centavosPorSku.forEach((sku, centavos) -> reais.put(sku, Dinheiro.deCentavos(centavos)));
+        centavosPorSku.forEach((sku, centavos) -> reais.put(sku.valor(), Dinheiro.deCentavos(centavos)));
         return reais;
     }
 }

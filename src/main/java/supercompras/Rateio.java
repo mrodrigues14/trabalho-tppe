@@ -13,14 +13,14 @@ final class Rateio {
     private Rateio() {
     }
 
-    static Map<String, BigInteger> repartir(BigInteger total, Map<String, BigInteger> pesos) {
+    static <K extends Comparable<? super K>> Map<K, BigInteger> repartir(BigInteger total, Map<K, BigInteger> pesos) {
         BigInteger somaPesos = somar(pesos);
         if (total.signum() < 0 || somaPesos.signum() < 0 || (somaPesos.signum() == 0 && total.signum() != 0)) {
             throw new IllegalArgumentException("rateio impossível: total ou pesos inválidos");
         }
-        Map<String, BigInteger> partes = new TreeMap<>();
-        Map<String, BigInteger> restos = new TreeMap<>();
-        for (Map.Entry<String, BigInteger> peso : pesos.entrySet()) {
+        Map<K, BigInteger> partes = new TreeMap<>();
+        Map<K, BigInteger> restos = new TreeMap<>();
+        for (Map.Entry<K, BigInteger> peso : pesos.entrySet()) {
             BigInteger[] divisao = somaPesos.signum() == 0
                     ? new BigInteger[] {BigInteger.ZERO, BigInteger.ZERO}
                     : total.multiply(peso.getValue()).divideAndRemainder(somaPesos);
@@ -29,8 +29,8 @@ final class Rateio {
         }
         int sobra = total.subtract(somar(partes)).intValueExact();
         assert sobra >= 0 && sobra <= partes.size() : "sobra de centavos fora do esperado";
-        List<String> prioridade = new ArrayList<>(partes.keySet());
-        prioridade.sort(Comparator.<String, BigInteger>comparing(restos::get).reversed()
+        List<K> prioridade = new ArrayList<>(partes.keySet());
+        prioridade.sort(Comparator.<K, BigInteger>comparing(restos::get).reversed()
                 .thenComparing(Comparator.naturalOrder()));
         for (int i = 0; i < sobra; i++) {
             partes.merge(prioridade.get(i), BigInteger.ONE, BigInteger::add);
@@ -39,7 +39,7 @@ final class Rateio {
         return Collections.unmodifiableMap(partes);
     }
 
-    private static BigInteger somar(Map<String, BigInteger> valores) {
+    private static BigInteger somar(Map<?, BigInteger> valores) {
         BigInteger soma = BigInteger.ZERO;
         for (BigInteger v : valores.values()) {
             soma = soma.add(v);

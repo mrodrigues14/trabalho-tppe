@@ -14,18 +14,16 @@ final class ValidadorEntrada {
     private ValidadorEntrada() {
     }
 
-    static String validarComprador(String compradorId) {
-        if (!Formatos.compradorValido(compradorId)) {
-            throw rejeitar("identificador de comprador fora do formato");
-        }
-        return compradorId;
+    static CompradorId validarComprador(String compradorId) {
+        return CompradorId.de(compradorId)
+                .orElseThrow(() -> rejeitar("identificador de comprador fora do formato"));
     }
 
-    static Map<String, Integer> validarItens(Map<String, Integer> itens) {
+    static Map<Sku, Integer> validarItens(Map<String, Integer> itens) {
         if (itens == null) {
             throw rejeitar("lista de compras ausente");
         }
-        Map<String, Integer> copia;
+        Map<Sku, Integer> copia;
         try {
             copia = copiarValidando(itens);
         } catch (EntradaInvalidaException e) {
@@ -39,18 +37,17 @@ final class ValidadorEntrada {
         return Collections.unmodifiableMap(copia);
     }
 
-    private static Map<String, Integer> copiarValidando(Map<String, Integer> itens) {
-        Map<String, Integer> copia = new TreeMap<>();
+    private static Map<Sku, Integer> copiarValidando(Map<String, Integer> itens) {
+        Map<Sku, Integer> copia = new TreeMap<>();
         for (Map.Entry<String, Integer> item : itens.entrySet()) {
-            Object sku = item.getKey();
+            Object chave = item.getKey();
             Object quantidade = item.getValue();
-            if (!(sku instanceof String) || !Formatos.skuValido((String) sku)) {
-                throw rejeitar("SKU fora do formato");
-            }
+            Sku sku = (chave instanceof String ? Sku.de((String) chave) : java.util.Optional.<Sku>empty())
+                    .orElseThrow(() -> rejeitar("SKU fora do formato"));
             if (!(quantidade instanceof Integer) || !quantidadeValida((Integer) quantidade)) {
                 throw rejeitar("quantidade fora do intervalo permitido");
             }
-            if (copia.put((String) sku, (Integer) quantidade) != null) {
+            if (copia.put(sku, (Integer) quantidade) != null) {
                 throw rejeitar("SKU repetido na lista");
             }
             if (copia.size() > MAX_ITENS) {

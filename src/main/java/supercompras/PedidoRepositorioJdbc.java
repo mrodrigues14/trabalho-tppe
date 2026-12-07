@@ -61,7 +61,7 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
 
     @Override
     public List<Pedido> buscarPorComprador(String compradorId) {
-        if (!Formatos.compradorValido(compradorId)) {
+        if (CompradorId.de(compradorId).isEmpty()) {
             return List.of();
         }
         List<Pedido> encontrados = new ArrayList<>();

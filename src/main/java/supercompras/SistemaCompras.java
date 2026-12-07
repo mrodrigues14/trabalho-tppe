@@ -14,7 +14,7 @@ public class SistemaCompras {
 
     private final List<Mercado> mercados;
     private final PedidoRepositorio repositorio;
-    private final Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
+    private final Map<CompradorId, Map<Sku, Integer>> listas = new LinkedHashMap<>();
 
     public SistemaCompras(List<Mercado> mercados, PedidoRepositorio repositorio) {
         this.mercados = semRepeticao(Objects.requireNonNull(mercados, "lista de mercados é obrigatória"));
@@ -22,8 +22,8 @@ public class SistemaCompras {
     }
 
     public synchronized void receberLista(String compradorId, Map<String, Integer> itens) {
-        String comprador = ValidadorEntrada.validarComprador(compradorId);
-        Map<String, Integer> copia = ValidadorEntrada.validarItens(itens);
+        CompradorId comprador = ValidadorEntrada.validarComprador(compradorId);
+        Map<Sku, Integer> copia = ValidadorEntrada.validarItens(itens);
         if (listas.containsKey(comprador)) {
             throw ValidadorEntrada.rejeitar("comprador já enviou uma lista nesta rodada");
         }
@@ -40,9 +40,9 @@ public class SistemaCompras {
             throw new SemCotacaoValidaException("Nenhum mercado apresentou cotação válida");
         }
         CompraConfirmada compra = ExecutorCompra.comprar(cotacoes, lote);
-        Map<String, Map<String, Integer>> consumidas = new TreeMap<>(listas);
+        Map<CompradorId, Map<Sku, Integer>> consumidas = new TreeMap<>(listas);
         listas.clear();
-        List<Pedido> pedidos = Fracionamento.gerarPedidos(compra, lote, consumidas);
+        List<Pedido> pedidos = Fracionamento.gerarPedidos(compra, consumidas);
         salvarTodos(pedidos, compra);
         return new ResultadoRodada(compra.cotacao().nome(), compra.protocolo(), compra.cotacao().total(), pedidos);
     }
@@ -71,9 +71,9 @@ public class SistemaCompras {
 
     private Map<String, Integer> agruparLote() {
         Map<String, Integer> lote = new TreeMap<>();
-        for (Map<String, Integer> lista : listas.values()) {
-            for (Map.Entry<String, Integer> item : lista.entrySet()) {
-                lote.merge(item.getKey(), item.getValue(), Math::addExact);
+        for (Map<Sku, Integer> lista : listas.values()) {
+            for (Map.Entry<Sku, Integer> item : lista.entrySet()) {
+                lote.merge(item.getKey().valor(), item.getValue(), Math::addExact);
             }
         }
         return Collections.unmodifiableMap(lote);
