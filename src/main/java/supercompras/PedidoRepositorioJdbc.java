@@ -16,19 +16,21 @@ import java.util.TreeMap;
 public class PedidoRepositorioJdbc implements PedidoRepositorio {
 
     private static final String CRIAR_PEDIDO = "CREATE TABLE IF NOT EXISTS pedido ("
-            + "id VARCHAR NOT NULL PRIMARY KEY, comprador_id VARCHAR(30) NOT NULL, mercado VARCHAR NOT NULL, "
+            + "codigo BIGINT AUTO_INCREMENT PRIMARY KEY, id VARCHAR NOT NULL, comprador_id VARCHAR(30) NOT NULL, mercado VARCHAR NOT NULL, "
             + "protocolo VARCHAR NOT NULL, subtotal NUMERIC(1000, 2) NOT NULL, frete NUMERIC(1000, 2) NOT NULL, "
             + "total NUMERIC(1000, 2) NOT NULL)";
     private static final String CRIAR_ITEM = "CREATE TABLE IF NOT EXISTS pedido_item ("
-            + "pedido_id VARCHAR NOT NULL REFERENCES pedido(id), sku VARCHAR(8) NOT NULL, "
-            + "quantidade INT NOT NULL, valor NUMERIC(1000, 2) NOT NULL, PRIMARY KEY (pedido_id, sku))";
+            + "pedido_codigo BIGINT NOT NULL REFERENCES pedido(codigo), sku VARCHAR(8) NOT NULL, "
+            + "quantidade INT NOT NULL, valor NUMERIC(1000, 2) NOT NULL, PRIMARY KEY (pedido_codigo, sku))";
+    private static final String CRIAR_INDICE_COMPRADOR = "CREATE INDEX IF NOT EXISTS pedido_comprador "
+            + "ON pedido(comprador_id)";
     private static final String INSERIR_PEDIDO = "INSERT INTO pedido "
             + "(id, comprador_id, mercado, protocolo, subtotal, frete, total) VALUES (?, ?, ?, ?, ?, ?, ?)";
-    private static final String INSERIR_ITEM = "INSERT INTO pedido_item (pedido_id, sku, quantidade, valor) "
+    private static final String INSERIR_ITEM = "INSERT INTO pedido_item (pedido_codigo, sku, quantidade, valor) "
             + "VALUES (?, ?, ?, ?)";
-    private static final String BUSCAR_PEDIDOS = "SELECT id, comprador_id, mercado, protocolo, subtotal, frete, total "
-            + "FROM pedido WHERE comprador_id = ? ORDER BY id";
-    private static final String BUSCAR_ITENS = "SELECT sku, quantidade, valor FROM pedido_item WHERE pedido_id = ? "
+    private static final String BUSCAR_PEDIDOS = "SELECT codigo, id, comprador_id, mercado, protocolo, subtotal, frete, total "
+            + "FROM pedido WHERE comprador_id = ? ORDER BY codigo";
+    private static final String BUSCAR_ITENS = "SELECT sku, quantidade, valor FROM pedido_item WHERE pedido_codigo = ? "
             + "ORDER BY sku";
 
     private interface OperacaoSql {
@@ -42,6 +44,7 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
         try (Statement s = conexao.createStatement()) {
             s.execute(CRIAR_PEDIDO);
             s.execute(CRIAR_ITEM);
+            s.execute(CRIAR_INDICE_COMPRADOR);
         } catch (SQLException e) {
             throw new PersistenciaException("Falha ao criar o esquema de pedidos", e);
         }
@@ -51,8 +54,8 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
     public void salvar(Pedido pedido) {
         Objects.requireNonNull(pedido, "pedido é obrigatório");
         emTransacao(() -> {
-            inserirPedido(pedido);
-            inserirItens(pedido);
+            long codigo = inserirPedido(pedido);
+            inserirItens(codigo, pedido);
         }, "Falha ao salvar o pedido do protocolo " + pedido.getProtocolo());
     }
 
@@ -119,8 +122,8 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
         }
     }
 
-    private void inserirPedido(Pedido pedido) throws SQLException {
-        try (PreparedStatement ps = conexao.prepareStatement(INSERIR_PEDIDO)) {
+    private long inserirPedido(Pedido pedido) throws SQLException {
+        try (PreparedStatement ps = conexao.prepareStatement(INSERIR_PEDIDO, new String[] {"codigo"})) {
             ps.setString(1, pedido.getId());
             ps.setString(2, pedido.getCompradorId());
             ps.setString(3, pedido.getMercado());
@@ -129,13 +132,19 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
             ps.setBigDecimal(6, pedido.getFrete());
             ps.setBigDecimal(7, pedido.getTotal());
             ps.executeUpdate();
+            try (ResultSet chave = ps.getGeneratedKeys()) {
+                if (!chave.next()) {
+                    throw new SQLException("Banco não devolveu o código do pedido");
+                }
+                return chave.getLong(1);
+            }
         }
     }
 
-    private void inserirItens(Pedido pedido) throws SQLException {
+    private void inserirItens(long codigo, Pedido pedido) throws SQLException {
         try (PreparedStatement ps = conexao.prepareStatement(INSERIR_ITEM)) {
             for (Map.Entry<String, Integer> item : pedido.getItens().entrySet()) {
-                ps.setString(1, pedido.getId());
+                ps.setLong(1, codigo);
                 ps.setString(2, item.getKey());
                 ps.setInt(3, item.getValue());
                 ps.setBigDecimal(4, pedido.getValoresPorSku().get(item.getKey()));
@@ -146,10 +155,11 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
 
     private Pedido lerPedido(ResultSet rs) throws SQLException {
         String id = rs.getString("id");
+        long codigo = rs.getLong("codigo");
         Map<String, Integer> itens = new TreeMap<>();
         Map<String, BigDecimal> valores = new TreeMap<>();
         try (PreparedStatement ps = conexao.prepareStatement(BUSCAR_ITENS)) {
-            ps.setString(1, id);
+            ps.setLong(1, codigo);
             try (ResultSet ri = ps.executeQuery()) {
                 while (ri.next()) {
                     itens.put(ri.getString("sku"), ri.getInt("quantidade"));
