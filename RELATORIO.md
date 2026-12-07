@@ -1,7 +1,7 @@
 # Relatório do grupo: Compras Coletivas de Supermercado
 
-**Grupo:** (preencher)
-**Integrantes:** Matheus Rodrigues, matrícula (preencher), @usuário (preencher). Trabalho feito individualmente.
+**Grupo:** TDD na pratica. 
+**Integrantes:** Matheus Rodrigues, 222007012, @rodrigues1412. Trabalho feito individualmente.
 
 Como rodar: baixar os três `.jar` de `libs/LEIAME.txt` e executar `./test.sh` (98 testes, Java 17, `-ea`).
 
