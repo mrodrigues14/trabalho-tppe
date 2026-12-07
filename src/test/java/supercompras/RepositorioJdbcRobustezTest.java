@@ -97,12 +97,14 @@ public class RepositorioJdbcRobustezTest {
     public void falhaSqlViraPersistenciaComCausaERestauraAutoCommit() throws SQLException {
         PedidoRepositorioJdbc repo = new PedidoRepositorioJdbc(espiao.conexao);
         Pedido p = pedidosDeUmaRodada("P1").get(0);
-        repo.salvar(p);
+        try (java.sql.Statement s = real.createStatement()) {
+            s.execute("DROP TABLE pedido_item");
+        }
         for (boolean modo : new boolean[] {true, false}) {
             real.setAutoCommit(modo);
             try {
                 repo.salvar(p);
-                fail("id duplicado deveria falhar");
+                fail("tabela de itens ausente deveria falhar");
             } catch (PersistenciaException e) {
                 assertTrue(e.getCause() instanceof SQLException);
             }
@@ -150,6 +152,25 @@ public class RepositorioJdbcRobustezTest {
         } catch (PersistenciaException e) {
             assertTrue(e.getCause() instanceof SQLException);
         }
+        assertTudoFechado();
+    }
+
+    @Test
+    public void mesmoProtocoloEmDuasRodadasGravaOsDoisPedidos() {
+        PedidoRepositorioJdbc repo = new PedidoRepositorioJdbc(espiao.conexao);
+        MercadoFalso m = new MercadoFalso("M").preco("LEI-0001", "1.00").protocolo("P1");
+        SistemaCompras sistema = new SistemaCompras(List.of(m), repo);
+        sistema.receberLista("ana", Listas.de("LEI-0001", 1));
+        sistema.fecharRodada();
+        sistema.receberLista("ana", Listas.de("LEI-0001", 2));
+        sistema.fecharRodada();
+
+        List<Pedido> salvos = repo.buscarPorComprador("ana");
+        assertEquals(2, salvos.size());
+        assertEquals("P1-ana", salvos.get(0).getId());
+        assertEquals("P1-ana", salvos.get(1).getId());
+        assertEquals(Integer.valueOf(1), salvos.get(0).getItens().get("LEI-0001"));
+        assertEquals(Integer.valueOf(2), salvos.get(1).getItens().get("LEI-0001"));
         assertTudoFechado();
     }
 }
