@@ -3,7 +3,7 @@
 **Grupo:** TDD na pratica. 
 **Integrantes:** Matheus Rodrigues, 222007012, @mrodrigues14. Trabalho feito individualmente.
 
-Como rodar: baixar os três `.jar` de `libs/LEIAME.txt` e executar `./test.sh` (98 testes, Java 17, `-ea`).
+Como rodar: baixar os três `.jar` de `libs/LEIAME.txt` e executar `./test.sh` (103 testes, Java 17, `-ea`).
 
 ## 1. Visão geral da arquitetura
 
@@ -12,12 +12,13 @@ Como rodar: baixar os três `.jar` de `libs/LEIAME.txt` e executar `./test.sh` (
 **Depois:** `SistemaCompras` virou uma fachada que só orquestra a rodada. Cada responsabilidade foi para uma classe pequena, todas package-private (o contrato público não mudou):
 
 ```
-receberLista ─► ValidadorEntrada (barricada: Formatos + cópia única) ─► listas pendentes
+receberLista ─► ValidadorEntrada (barricada: CompradorId, Sku + cópia única) ─► listas pendentes
 fecharRodada ─► lote imutável ─► Cotador ─► List<Cotacao> ordenada (total, nome)
              ─► ExecutorCompra (fail-over) ─► CompraConfirmada
              ─► Fracionamento + Rateio (maior resto em centavos) ─► Pedido imutável
              ─► salvarTodos (acumula falhas) ─► PedidoRepositorio
-Apoio: Dinheiro (escala 2, HALF_EVEN), LogSeguro (uma linha, sem entrada bruta)
+Apoio: Dinheiro (escala 2, HALF_EVEN), LogSeguro (uma linha, sem entrada bruta),
+       CompradorId e Sku (tipos fortes: só existem se válidos)
 PedidoRepositorioJdbc: PreparedStatement, transação, try-with-resources
 ```
 
@@ -39,8 +40,9 @@ PedidoRepositorioJdbc: PreparedStatement, transação, try-with-resources
 | 12 | Exposição de estrutura interna, setters | `Pedido.getItens()` devolvia o mapa interno; 9 setters | Encapsulate Collection, Remove Setting Method, Replace Constructor with Factory Method (`novo`, `restaurado`) | `ImutabilidadeTest` | 130f9d3 |
 | 13 | Recursos não fechados, SQL concatenado | `PedidoRepositorioJdbc` | Extract Method (`inserirPedido`, `inserirItens`, `lerPedido`, `emTransacao`) | `RepositorioJdbc*Test` | 1635c9d, 130f9d3 |
 | 14 | Método longo, lista longa de parâmetros | `Fracionamento.gerarPedidos(cotacao, protocolo, ...)` | Extract Method, Introduce Parameter Object (`CompraConfirmada`) | `FracionamentoTest` | 3940bbb |
+| 15 | Obsessão por primitivos (Primitive Obsession) | comprador e SKU como `String` em `SistemaCompras`, `Fracionamento`, `Rateio` e `Formatos` | Replace Primitive with Object (`CompradorId`, `Sku`, criados só por `de(String)`), `Rateio` genérico | `TiposFortesTest` (41b3538) e a suíte inteira | 6ee9d57 |
 
-Os itens 1 a 5 e 14 são refatorações puras (commits `refactor:` que não tocam em teste). Os itens 6 a 13 nasceram junto com a correção de uma regra, porque a estrutura antiga não comportava o comportamento certo.
+Os itens 1 a 5, 14 e 15 são refatorações puras (commits `refactor:` que não tocam em teste). Os itens 6 a 13 nasceram junto com a correção de uma regra, porque a estrutura antiga não comportava o comportamento certo.
 
 ## 3. TDD: regra por regra
 
@@ -56,7 +58,7 @@ Os itens 1 a 5 e 14 são refatorações puras (commits `refactor:` que não toca
 | RN-08 | `CompraFailoverTest` | 60903df | cb91dd7 | |
 | RN-09 | `FormatoResultadoTest` | 59f014c | (já verde, ver nota) | |
 | RN-10 | `EncerramentoRodadaTest` | d3379e0 | f05a81a | |
-| RN-11 | `RepositorioJdbcSegurancaTest`, `RepositorioJdbcRobustezTest` | 8fed6f2, 024864b | 1635c9d, b306612 | 130f9d3 |
+| RN-11 | `RepositorioJdbcSegurancaTest`, `RepositorioJdbcRobustezTest` | 8fed6f2, 815ac23 | 1635c9d, 319d25a | 130f9d3 |
 | RN-12 | `ImutabilidadeTest`, `RepositorioJdbcRobustezTest` | ae400f4 | 130f9d3 | |
 
 **Nota sobre a RN-09:** o teste nasceu verde. Escala 2 e ordenação por comprador já vinham de `Dinheiro` (RN-05) e do `TreeMap` do `Fracionamento` (RN-07). Mantive o teste como especificação e não inventei um commit vermelho artificial.
@@ -68,7 +70,7 @@ Os itens 1 a 5 e 14 são refatorações puras (commits `refactor:` que não toca
 | Técnica defensiva | Onde foi aplicada | Problema que evita | Teste que ataca a defesa | Custo / efeito colateral |
 |---|---|---|---|---|
 | Barricada | `SistemaCompras.receberLista` + `ValidadorEntrada`: tudo que passa daqui é confiável; dentro não se revalida | Lixo e ataques entrando no domínio | `ListaComprasTest` (SKU com `\n`, dígito árabe, tipos errados por heap pollution, 21 itens, mapa infinito) | Lista inteira rejeitada por um item ruim |
-| Validação de entrada | `Formatos` com `Pattern.matcher().matches()` e classes ASCII explícitas | `find()` ou `$` aceitariam `"ana\n"`; `\d` com Unicode aceitaria `٣` | `IdentificadorCompradorTest.rejeitaIdentificadoresForaDoFormato` | Nenhum relevante |
+| Validação de entrada | `CompradorId.de` e `Sku.de` com `Pattern.matcher().matches()` e classes ASCII explícitas | `find()` ou `$` aceitariam `"ana\n"`; `\d` com Unicode aceitaria `٣` | `IdentificadorCompradorTest.rejeitaIdentificadoresForaDoFormato` | Nenhum relevante |
 | Fail fast / pré-condição | `fecharRodada` sem listas lança `IllegalStateException` antes de chamar mercados; `Objects.requireNonNull` nos construtores; `Rateio` recusa total negativo ou peso zero com total positivo | Rodada vazia "bem-sucedida"; NPE tardia longe da causa | `EncerramentoRodadaTest.fecharSemListasPendentes...`, `RateioTest.totalNegativo...` | Quem chama precisa tratar a exceção |
 | Asserção | `Rateio` (soma das partes = total, sobra < número de pesos), `Fracionamento` (soma dos pedidos = total do lote) | Erro de programação no algoritmo, não de entrada | `FracionamentoTest.naoCriaNemPerdeCentavos` roda com `-ea` | Desligada sem `-ea`; por isso nunca valida entrada externa |
 | Exceção com contexto | `PersistenciaException` com protocolo e mercado, causa = primeira falha, demais em `addSuppressed`; SQL vira `PersistenciaException(causa SQLException)` | Compra paga sem pedido gravado e sem como reconciliar | `EncerramentoRodadaTest.falhaDeUmPedidoNaoImpede...`, `RepositorioJdbcRobustezTest.falhaSqlVira...` | Mensagem de persistência carrega o nome do mercado sem limpar (é exceção, não log) |
@@ -76,13 +78,14 @@ Os itens 1 a 5 e 14 são refatorações puras (commits `refactor:` que não toca
 | `try-with-resources` | Todo `Statement`, `PreparedStatement` e `ResultSet` do `PedidoRepositorioJdbc` | Vazamento de cursores, inclusive no caminho de erro | `RepositorioJdbcRobustezTest` (proxy `ConexaoEspiao` conta recursos abertos e `close()` da conexão) | Nenhum |
 | Transação e restauração de estado | `emTransacao`: guarda o autocommit, faz commit ou rollback e sempre devolve o modo original | Pedido gravado sem itens; conexão do chamador alterada | `falhaNosItensDesfazOPedidoInteiro`, `preservaAutoCommitDesligado`, `falhaSqlViraPersistencia...ERestauraAutoCommit` | Com autocommit desligado, o commit também confirma trabalho pendente do chamador |
 | Não confiar em dado de sistema externo | Chave da tabela `pedido` é um `codigo` gerado pelo banco; o `id` (protocolo do mercado + comprador) é coluna comum e pode repetir | Mercado que repete o protocolo em outra rodada derrubaria a gravação por chave duplicada | `RepositorioJdbcRobustezTest.mesmoProtocoloEmDuasRodadasGravaOsDoisPedidos` | Uma coluna e um índice a mais |
+| Tipos fortes | `CompradorId` e `Sku`: construtor privado, só `de(String)` cria, e só quando o texto é válido; o domínio (`listas`, `Fracionamento`, `Rateio`) trabalha com eles e só volta a `String` na fronteira (lote para o mercado e `Pedido`) | Trocar comprador por SKU sem perceber; texto não validado chegando ao domínio | `TiposFortesTest` (formato, igualdade, ordem igual à do texto) | Conversão na fronteira, porque o contrato público é `String` |
 | Consulta parametrizada | Todo SQL com `?`; busca exige id no formato RN-01 | Injeção de SQL | `RepositorioJdbcSegurancaTest` (nome `'; DELETE FROM pedido; --`, busca `x' OR '1'='1`) | Nenhum |
 | Log seguro | `LogSeguro`: só `java.util.logging`, substitui controles, ` `, ` `, `\u0085`, caracteres de formato; recorta em 200; mensagens de rejeição sem o valor; da exceção do mercado só o nome da classe | Log injection, vazamento de dado sensível, log forjado | `LogSeguroTest`, `CotacaoTest.desqualificacao...UmaLinha`, `*.mensagemELogNaoRepetem...` | O log perde detalhe útil para depuração |
 | Captura seletiva | Só `MercadoIndisponivelException` e `RuntimeException` do mercado; `Error` sempre propaga | Esconder falha da JVM como se fosse "mercado ruim" | `CotacaoTest.errorDaJvmNuncaEhCapturado`, `CompraFailoverTest.errorNaCompraPropaga...`, `EncerramentoRodadaTest.errorNoRepositorioPropaga` | Um `Error` aborta a rodada inteira |
 
 ## 5. Onde NÃO aplicamos defesa (e por quê)
 
-1. **Dentro da barricada não se revalida.** `Cotador`, `Fracionamento` e `Rateio` confiam que SKU, comprador e quantidade já são válidos. Revalidar duplicaria código e esconderia a responsabilidade da barricada.
+1. **Dentro da barricada não se revalida.** `Fracionamento` e `Rateio` recebem `CompradorId` e `Sku`, que só existem se válidos, e confiam que a quantidade já foi checada. Revalidar duplicaria código e esconderia a responsabilidade da barricada.
 2. **Não há timeout nas chamadas aos mercados.** Seria preciso rodar cada chamada em outra thread (`ExecutorService`), o que traz ciclo de vida, cancelamento e concorrência. Nenhuma regra exige; ficou como limitação.
 3. **`Error` não é capturado**, nem para registrar em log. Logar um `OutOfMemoryError` pode falhar de novo; quem decide é a JVM ou quem chama.
 4. **`Pedido` recebido em `salvar` não é revalidado** (só `requireNonNull`): ele só é criado por `Pedido.novo` ou `Pedido.restaurado`, ambos internos ao pacote.
