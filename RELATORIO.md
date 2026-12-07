@@ -91,7 +91,9 @@ Os itens 1 a 5, 14 e 15 são refatorações puras (commits `refactor:` que não 
 4. **`Pedido` recebido em `salvar` não é revalidado** (só `requireNonNull`): ele só é criado por `Pedido.novo` ou `Pedido.restaurado`, ambos internos ao pacote.
 5. **Asserções não substituem validação**: nenhuma entrada externa é checada com `assert`, porque em produção ele pode estar desligado.
 
-## 6. Decisões difíceis
+## 6. Decisões difíceis e divergências do grupo
+
+Não houve divergências entre integrantes porque o trabalho foi feito individualmente. As decisões abaixo foram as alternativas mais disputadas comigo mesmo, com o critério usado em cada uma.
 
 1. **Busca com id inválido: lista vazia ou exceção?** A regra aceita as duas. Escolhemos lista vazia: a pergunta "quais pedidos esse id tem?" tem resposta segura ("nenhum"), não toca no banco e não registra a entrada como rejeição de lista.
 2. **Chamar `frete()` quando os preços já desqualificaram o mercado?** Escolhemos não chamar. Cada chamada a um sistema hostil é risco e não muda o resultado. A ordem cotar, depois frete, continua garantida (`CotacaoTest.cotaPrecosAntesDoFrete`).
